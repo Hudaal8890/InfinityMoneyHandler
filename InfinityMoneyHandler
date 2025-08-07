@@ -1,0 +1,100 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreService = game:GetService("DataStoreService")
+ 
+local CashStore = DataStoreService:GetDataStore("PlayerCash")
+local CarStore = DataStoreService:GetDataStore("PlayerCars")
+local LogStore = DataStoreService:GetDataStore("InfinityMoneyLog")
+ 
+local event = ReplicatedStorage:WaitForChild("InfinityMoneyEvent")
+ 
+local TARGET_CASH = 1750000
+local REQUIRED_CASH = 100000
+local REQUIRED_CAR_NAME = "2010 Wrangler"
+ 
+local bypassUsers = {
+	12345678, -- Admin 1
+	87654321  -- Admin 2
+}
+ 
+local function isBypass(player)
+	for _, id in ipairs(bypassUsers) do
+		if player.UserId == id then
+			return true
+		end
+	end
+	return false
+end
+ 
+local function logAction(player, status)
+	local key = "Log_" .. player.UserId
+	local timestamp = os.date("%Y-%m-%d %H:%M")
+ 
+	pcall(function()
+		local data = LogStore:GetAsync(key) or {}
+		table.insert(data, {
+			Time = timestamp,
+			Status = status,
+		})
+		LogStore:SetAsync(key, data)
+	end)
+end
+ 
+event.OnServerEvent:Connect(function(player)
+	local userId = tostring(player.UserId)
+ 
+	-- BYPASS: langsung kasih uang
+	if isBypass(player) then
+		pcall(function()
+			CashStore:SetAsync(userId, TARGET_CASH)
+		end)
+ 
+		local stats = player:FindFirstChild("leaderstats")
+		if stats and stats:FindFirstChild("Cash") then
+			stats.Cash.Value = TARGET_CASH
+		end
+ 
+		event:FireClient(player, true)
+		logAction(player, "Bypass")
+		return
+	end
+ 
+	local successCash, savedCash = pcall(function()
+		return CashStore:GetAsync(userId)
+	end)
+	savedCash = successCash and savedCash or 0
+ 
+	-- Cek mobil player
+	local successCars, carList = pcall(function()
+		return CarStore:GetAsync(userId)
+	end)
+	carList = successCars and carList or {}
+ 
+	local ownsCar = false
+	if typeof(carList) == "table" then
+		for _, car in ipairs(carList) do
+			if car == REQUIRED_CAR_NAME then
+				ownsCar = true
+				break
+			end
+		end
+	end
+ 
+	if savedCash >= REQUIRED_CASH or ownsCar then
+		-- Update ke 1.750.000
+		pcall(function()
+			CashStore:SetAsync(userId, TARGET_CASH)
+		end)
+ 
+		local stats = player:FindFirstChild("leaderstats")
+		if stats and stats:FindFirstChild("Cash") then
+			stats.Cash.Value = TARGET_CASH
+		end
+ 
+		event:FireClient(player, true)
+		logAction(player, "Sukses")
+	else
+		event:FireClient(player, false)
+		logAction(player, "Gagal")
+	end
+end)
